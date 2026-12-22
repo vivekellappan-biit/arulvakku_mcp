@@ -1,119 +1,128 @@
-# Tamil Bible MCP Server (`tamil-bible-mcp`)
+# அருள்வாக்கு · Tamil Bible MCP Server
 
-Production-ready **Model Context Protocol (MCP)** server exposing the 75-book **Tamil Catholic Bible** (*திருவிவிலியம் — பொது மொழிபெயர்ப்பு*) to Claude, ChatGPT, Cursor, and any MCP-compatible AI client.
+[![Python 3.11–3.13](https://img.shields.io/badge/python-3.11--3.13-3776ab?logo=python&logoColor=white)](https://www.python.org/)
+[![MCP Read-Only](https://img.shields.io/badge/MCP-read--only-15803d)](https://modelcontextprotocol.io/)
+[![SQLite FTS5](https://img.shields.io/badge/SQLite-FTS5%20%28unicode61%20%2B%20trigram%29-003b57?logo=sqlite&logoColor=white)](https://www.sqlite.org/fts5.html)
+[![License: MIT](https://img.shields.io/badge/license-MIT-b45309)](pyproject.toml)
 
-Built strictly **read-only** over a normalized **SQLite + FTS5** database generated from your untouched MariaDB/phpMyAdmin `.sql` backup.
+A fast, strictly **read-only** [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for the 75-book **Tamil Catholic Bible** (*திருவிவிலியம் — பொது மொழிபெயர்ப்பு*). Works with **Claude Desktop**, **ChatGPT**, **Cursor**, and any MCP-compatible AI client.
+
+> **Data privacy:** No SQL dumps or SQLite databases are included in this repository. Build `data/tamil_bible.db` locally from your own backup — `.gitignore` blocks `*.sql`, `*.db*`, `*.bak`, and `.env` from ever being committed.
 
 ---
 
-## Architecture Highlights
+## Highlights
 
-- **Source safety:** Your original `.sql` dump is opened strictly read-only (`rb`) during ETL and is **never** modified, moved, or overwritten.
-- **Runtime database:** Read-only SQLite URI (`?mode=ro` + `PRAGMA query_only = ON` + memory-mapped reads). Zero external database service needed.
-- **Clean + Raw dual representation:**
-  - `text` returns clean, **NFC-normalized** Tamil (fixes decomposed vowel signs like `ே+ா → ோ` and strips inline dump markers `␢`, `⁽⁾`, `⒫`, `⒣`, `⒯`, `❮X-Y❯`, `§(...)`, `*`, `[a]`, `ZWNJ`).
-  - Optional `include_raw=true` returns verbatim `raw_txt`.
-  - Optional `include_formatting=true` returns structured poetry lines, paragraph breaks, heading parts, merged verse ranges, footnotes, and cross-references.
-- **Merged-verse resolution:** The 185 `'Same as above'` placeholder rows link to their parent `canonical_verse_id` and are excluded from FTS5 search to keep results clean.
-- **75-book canonical catalog:** Verified metadata for `01–39` Old Testament (OT), `40–48` Deuterocanonical/Greek additions (DC), and `49–75` New Testament (NT), with Tamil & English names, abbreviations, and aliases.
-- **Multi-tier Tamil search (zero ML deps):**
-  1. `exact` — FTS5 `unicode61 remove_diacritics 0` (preserves Tamil vowel signs & pulli)
-  2. `phrase` — Exact multi-word Tamil phrase matching
-  3. `prefix` — Prefix token expansion
-  4. `stem` — Rule-based Tamil morphological suffix stemmer + sandhi stripping (e.g., `கடவுள்` ↔ `கடவுளின்`, `கடவுளுக்கு`, `கடவுளாகிய`; `இயேசு` ↔ `இயேசுவை`, `இயேசுவின்`)
-  5. `trigram` — FTS5 character trigram index for agglutinative roots & substrings
-  6. `auto` — **Reciprocal Rank Fusion (RRF)** combining all active tiers
-- **Dual transports:**
-  - **`stdio`** for Claude Desktop, Cursor, Antigravity, local agents (logs strictly to `stderr`)
-  - **`streamable-http`** (`/mcp`) for ChatGPT & remote agents with Bearer API key auth, Host allowlist (DNS rebinding protection), CORS, sliding-window rate limiting, security headers, `/healthz`, and `/readyz`.
+- **75 canonical books** — `39` OT · `9` Deuterocanonical · `27` NT (`35,588` verses, `2,984` headings, `1,340` chapter pairs, including Sirach prologue ch. `0`).
+- **Tamil-aware search (no ML deps)** — Fuses FTS5 `unicode61` (`remove_diacritics 0`), phrase, prefix, rule-based Tamil morphological/sandhi stemming, and character `trigram` via Reciprocal Rank Fusion.
+- **Bilingual citation parser** — Accepts Tamil (`மத் 5:3-12`, `தொநூ 1:1`), English (`1 Cor 13:4-8`, `Psalm 23`), or 8-digit IDs (`01001001`).
+- **Clean + raw text** — Returns NFC-normalized Tamil by default (with inline editorial markers stripped), compact structured JSON (`null` fields omitted), and optional `include_raw` / `include_formatting` flags.
+- **Strictly read-only & hardened** — Source `.sql` opened read-only during ETL; runtime uses `?mode=ro` + `PRAGMA query_only = ON`. HTTP transport includes timing-safe Bearer auth, brute-force-safe IP rate limiting, Host allowlist, CORS, security headers, `/healthz`, and `/readyz`.
 
 ---
 
 ## Quick Start
 
-### 1. Install dependencies with `uv`
+### 1. Install
 ```bash
-uv sync --extra dev
+git clone https://github.com/vivekellappan-biit/arulvakku_mcp.git
+cd arulvakku_mcp
+uv sync --python 3.13 --extra dev
 ```
 
-### 2. Build the SQLite + FTS5 database (read-only ETL)
+### 2. Build the local database (read-only ETL)
 ```bash
 uv run tamil-bible-build-db \
   --sql-path "/path/to/t_mybibleview.sql" \
   --db-path data/tamil_bible.db
 ```
 
-### 3. Run over `stdio` (Claude Desktop / local clients)
-```bash
-uv run tamil-bible-mcp --transport stdio --db-path data/tamil_bible.db
-```
+### 3. Run
 
-Claude Desktop `claude_desktop_config.json`:
+**Option A — `stdio` (Claude Desktop / Cursor)**
+
+Add to `~/Library/Application Support/Claude/claude_desktop_config.json` and restart Claude Desktop:
 ```json
 {
   "mcpServers": {
     "tamil-bible": {
-      "command": "uv",
+      "command": "/path/to/arulvakku_mcp/.venv/bin/tamil-bible-mcp",
       "args": [
-        "--directory", "/path/to/arulvakku_mcp",
-        "run", "tamil-bible-mcp",
-        "--transport", "stdio"
+        "--transport", "stdio",
+        "--db-path", "/path/to/arulvakku_mcp/data/tamil_bible.db"
       ]
     }
   }
 }
 ```
 
-### 4. Run over Streamable HTTP (ChatGPT / remote clients)
+**Option B — Streamable HTTP (ChatGPT / remote clients)**
 ```bash
 export MCP_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export MCP_ALLOWED_HOSTS="127.0.0.1,localhost,your-domain.example"
 uv run tamil-bible-mcp --transport streamable-http --host 127.0.0.1 --port 8000
 ```
 
-Endpoints:
-- `POST/GET/DELETE /mcp` — Streamable HTTP MCP endpoint (`Authorization: Bearer <MCP_API_KEY>`)
-- `GET /healthz` — Liveness probe
-- `GET /readyz` — Readiness probe (verifies DB connectivity & 75 books)
+Endpoints: `POST/GET/DELETE /mcp` · `GET /healthz` · `GET /readyz`
 
-### 5. Docker
+**Option C — Docker Compose**
 ```bash
+cp .env.example .env   # set MCP_API_KEY and MCP_ALLOWED_HOSTS
 docker compose up --build -d
+```
+
+**Option D — Browser Inspector**
+```bash
+npx @modelcontextprotocol/inspector \
+  .venv/bin/tamil-bible-mcp --transport stdio --db-path data/tamil_bible.db
 ```
 
 ---
 
 ## MCP Surface
 
-### Tools (all `readOnlyHint=true`, `idempotentHint=true`, `openWorldHint=false`)
-| Tool | Description |
+### Tools (9 · all `readOnlyHint=true`, `idempotentHint=true`, `openWorldHint=false`)
+| Tool | Purpose |
 |---|---|
-| `resolve_reference` | Parse Tamil/English/8-digit citations (`மத் 5:3-12`, `தொநூ 1:1`, `1 Cor 13:4-8`, `01001001`) |
-| `get_verse` | Single verse with optional context, raw dump text, and formatting metadata |
-| `get_passage` | Verse range / passage (automatically deduplicates merged `'Same as above'` rows) |
-| `get_chapter` | Full chapter with section headings interleaved (paginated) |
-| `search_bible` | Multi-tier Tamil search (`auto`, `exact`, `phrase`, `prefix`, `stem`, `trigram`) with filters |
-| `list_books` | All 75 books (`OT`, `DC`, `NT`) with Tamil/English names & stats |
+| `resolve_reference` | Parse Tamil, English, or 8-digit citations into canonical coordinates |
+| `get_verse` | Fetch a single verse with optional context, raw text, and formatting metadata |
+| `get_passage` | Fetch a verse range (auto-deduplicates merged `'Same as above'` rows) |
+| `get_chapter` | Fetch a full chapter with section headings interleaved (paginated) |
+| `search_bible` | Multi-tier Tamil search (`auto`, `exact`, `phrase`, `prefix`, `stem`, `trigram`) |
+| `list_books` | List all 75 books (filterable by `OT`, `DC`, or `NT`) |
 | `get_section_headings` | Browse or search pericope/section titles (`type='T'`) |
-| `get_random_verse` | Random meaningful verse (optional testament/book filter) |
-| `get_bible_stats` | Corpus counts, encoding info, normalization notes, search capabilities |
+| `get_random_verse` | Return a random verse (optional book/testament filter) |
+| `get_bible_stats` | Corpus counts, encoding info, normalization notes, and search capabilities |
 
-### Resources
-- `bible://books`
-- `bible://stats`
-- `bible://book/{book_ref}/chapter/{chapter}`
-- `bible://verse/{verse_id}`
-
-### Prompts
-- `study_passage`
-- `topic_search_ta`
+### Resources & Prompts
+- **Resources:** `bible://books` · `bible://stats` · `bible://book/{book_ref}/chapter/{chapter}` · `bible://verse/{verse_id}`
+- **Prompts:** `study_passage` · `topic_search_ta`
 
 ---
 
-## Development & Verification
+## Documentation
+
+Open the self-contained, offline HTML **Developer Guide & User Manual** directly in any browser (light/dark mode, `⌘K` quick search, 75-book filterable table, architecture diagram):
+
+- [`docs/developer-guide-and-user-manual.html`](docs/developer-guide-and-user-manual.html)
+
+Regenerate it anytime from live code & DB metadata:
+```bash
+.venv/bin/python .agents/skills/update-html-docs/scripts/build_manual.py
+```
+
+---
+
+## Development
 
 ```bash
-uv run pytest
-uv run ruff check src tests
-uv run mypy src
+.venv/bin/pytest -v && .venv/bin/ruff check src tests && .venv/bin/mypy src
 ```
+
+Project structure: `config.py` → `models.py` → `text_utils.py` / `books_data.py` / `reference_parser.py` → `db.py` / `search.py` → `service.py` → `formatters.py` / `http_security.py` / `server.py` / `cli.py` (+ `etl.py`).
+
+Engineering invariants live in [`AGENTS.md`](AGENTS.md) with reusable workflows under [`.agents/skills/`](.agents/skills/).
+
+## License
+
+MIT
