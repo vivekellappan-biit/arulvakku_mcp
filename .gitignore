@@ -1,0 +1,99 @@
+# ==============================================================================
+# Tamil Bible MCP Server — .gitignore
+# ==============================================================================
+
+# --- Raw Data, SQL Dumps & Generated Databases (NEVER commit) ---
+*.sql
+*.sql.gz
+*.sql.bz2
+*.sql.zip
+*.dump
+*.bak
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.db.tmp
+data/*
+!data/.gitkeep
+
+# --- Environment Variables, Secrets & Certificates ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+credentials.json
+
+# --- Python Bytecode, Build & Packaging ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+.eggs/
+build/
+dist/
+develop-eggs/
+downloads/
+wheels/
+pip-wheel-metadata/
+.Python
+MANIFEST
+
+# --- Virtual Environments ---
+.venv/
+venv/
+env/
+ENV/
+.conda/
+
+# --- Testing, Coverage & Type-Checking Caches ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+
+# --- Docker Local Overrides ---
+docker-compose.override.yml
+docker-compose.override.yaml
+
+# --- Logs & Temporary Files ---
+*.log
+logs/
+tmp/
+*.tmp
+*.swp
+*.swo
+*~
+
+# --- OS Metadata ---
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+Desktop.ini
+
+# --- IDEs & Editors ---
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project

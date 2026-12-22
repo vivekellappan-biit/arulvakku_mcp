@@ -1,0 +1,29 @@
+services:
+  tamil-bible-mcp:
+    build: .
+    container_name: tamil-bible-mcp
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: "0.0.0.0"
+      MCP_PORT: "8000"
+      MCP_STATELESS_HTTP: "true"
+      # Set a strong random token in .env before exposing remotely:
+      MCP_API_KEY: "${MCP_API_KEY:-}"
+      MCP_ALLOWED_HOSTS: "${MCP_ALLOWED_HOSTS:-127.0.0.1,localhost}"
+      MCP_CORS_ORIGINS: "${MCP_CORS_ORIGINS:-}"
+      MCP_RATE_LIMIT_REQUESTS: "${MCP_RATE_LIMIT_REQUESTS:-120}"
+      MCP_RATE_LIMIT_WINDOW_SECONDS: "${MCP_RATE_LIMIT_WINDOW_SECONDS:-60}"
+      TAMIL_BIBLE_DB_PATH: /app/data/tamil_bible.db
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+    volumes:
+      - ./data/tamil_bible.db:/app/data/tamil_bible.db:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
